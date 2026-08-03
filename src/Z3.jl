@@ -328,3 +328,41 @@ end
 
 end
 
+#--------#
+# Optimize #
+#--------#
+
+mutable struct Optimize
+    ctx::Context
+    optimize::Z3_optimize
+    function Optimize(ctx::Context, optimize::Z3_optimize)
+        Threads.atomic_add!(ctx.rc, 1)
+        s = new(ctx, optimize)
+        Z3_optimize_inc_ref(ctx_ref(s), s.optimize)
+        finalizer(finalize_optimize, s)
+    end
+end
+
+function finalize_optimize(s)
+    Z3_optimize_dec_ref(s.ctx.ctx, s.optimize)
+    Threads.atomic_sub!(s.ctx.rc, 1)
+end
+
+ctx_ref(s::Optimize) = ref(s.ctx)
+
+function Optimize(ctx=nothing)
+    ctx = _get_ctx(ctx)
+    Optimize(ctx, Z3_mk_optimize(ref(ctx)))
+end
+
+function add(s::Optimize, e::Expr)
+    Z3_optimize_assert(ref(s.ctx), s.optimize, as_ast(e))
+end
+
+function push(s::Optimize)
+    Z3_optimize_push(ref(s.ctx), s.optimize)
+end
+
+function pop(s::Optimize, n=1)
+    Z3_optimize_pop(ref(s.ctx), s.optimize, n)
+end
